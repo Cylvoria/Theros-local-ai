@@ -10,8 +10,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate Gradle root
+        id: root
+        run: |
+          PROJECT_DIR="$(find . -maxdepth 3 -name 'settings.gradle.kts' -o -name 'settings.gradle' | head -n 1 | xargs -r dirname)"
+          echo "PROJECT_DIR=${PROJECT_DIR:-.}"
+          echo "dir=${PROJECT_DIR:-.}" >> "$GITHUB_OUTPUT"
+
       - name: Clone llama.cpp
-        run: git clone --depth 1 https://github.com/ggml-org/llama.cpp.git llama_src
+        run: |
+          TARGET="${{ steps.root.outputs.dir }}/llama_src"
+          rm -rf "$TARGET"
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$TARGET"
 
       - uses: actions/setup-java@v4
         with:
@@ -22,8 +32,6 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
-          echo "SDK_ROOT=$SDK_ROOT"
-          echo "SDKMANAGER=$SDKMANAGER"
           test -n "$SDKMANAGER"
           (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;27.2.12479018" "cmake;3.22.1"
@@ -35,10 +43,10 @@ jobs:
       - name: Build Debug APK
         env:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle -p "${{ steps.root.outputs.dir }}" assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: TherosLocalAI-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
           
